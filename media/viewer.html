@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; img-src ${cspSource} data:; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';" />
+  <link rel="stylesheet" href="${stylesUri}" />
+</head>
+
+<body>
+  <div id="toolbar">
+    <label for="layer" id="layer-label">Layer</label>
+    <select id="layer"></select>
+    <label for="view" id="view-label">View</label>
+    <select id="view">
+      <option value="combined">Combined (red / cyan)</option>
+      <option value="left">Left only (old)</option>
+      <option value="right">Right only (new)</option>
+    </select>
+    <!-- Inert stand-in shown when a one-sided layer locks the view mode. The
+         real #mode select stays in the DOM (hidden) so it remembers the
+         user's prior choice. -->
+    <select id="view-locked" disabled aria-hidden="true">
+      <option value="left">Left only (old)</option>
+      <option value="right">Right only (new)</option>
+    </select>
+    <label for="mode" id="mode-label">Mode</label>
+    <select id="mode">
+      <option value="blend">Blend</option>
+      <option value="diff">Diff</option>
+      <option value="overlay">Overlay</option>
+    </select>
+  </div>
+  <div id="legend">
+    <div class="row"><span class="sw" id="sw-old"></span><span id="lbl-old">Old (removed)</span></div>
+    <div class="row"><span class="sw" id="sw-new"></span><span id="lbl-new">New (added)</span></div>
+    <div class="row" id="row-same"><span class="sw" id="sw-same"></span>Unchanged</div>
+  </div>
+  <div id="hint">Drag to pan · Scroll to zoom · Double-click to reset</div>
+  <button id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+    <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2" />
+      <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="12" y1="1.5" x2="12" y2="4" />
+        <line x1="12" y1="20" x2="12" y2="22.5" />
+        <line x1="1.5" y1="12" x2="4" y2="12" />
+        <line x1="20" y1="12" x2="22.5" y2="12" />
+        <line x1="4.2" y1="4.2" x2="6" y2="6" />
+        <line x1="18" y1="18" x2="19.8" y2="19.8" />
+        <line x1="19.8" y1="4.2" x2="18" y2="6" />
+        <line x1="6" y1="18" x2="4.2" y2="19.8" />
+      </g>
+    </svg>
+    <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linejoin="round" />
+    </svg>
+  </button>
+  <div id="stage"></div>
+
+  <!-- Per-render data injected by the extension (no markup string-building). -->
+  <script type="application/json" id="viewer-data">${dataJson}</script>
+  <script nonce="${nonce}" src="${scriptUri}"></script>
+</body>
+
+</html>

@@ -1,0 +1,69 @@
+{
+  "name": "kicad-viewer",
+  "displayName": "KiCad Viewer",
+  "description": "Viewer for KiCad schematic & PCB files and for diffing schematic & PCB files",
+  "version": "1.0.0",
+  "publisher": "LukasLang",
+  "engines": {
+    "vscode": "^1.120.0"
+  },
+  "repository": {
+    "url": "https://github.com/lukas-lang/kicad-viewer"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "main": "./out/extension.js",
+  "enabledApiProposals": [
+    "customEditorDiffs",
+    "customEditorPriority"
+  ],
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "kicad-viewer.schViewer",
+        "displayName": "KiCad schematic viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.kicad_sch"
+          }
+        ],
+        "priority": "default",
+        "diffEditorPriority": "default"
+      },
+      {
+        "viewType": "kicad-viewer.pcbViewer",
+        "displayName": "KiCad PCB viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.kicad_pcb"
+          }
+        ],
+        "priority": "default",
+        "diffEditorPriority": "default"
+      }
+    ],
+    "configuration": {
+      "title": "KiCad Viewer",
+      "properties": {
+        "kicad-viewer.kicadCliPath": {
+          "type": "string",
+          "default": "C:\\Program Files\\KiCad\\9.0\\bin\\kicad-cli.exe",
+          "description": "Path to the kicad-cli executable used to render files to SVG."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.41",
+    "@types/vscode": "^1.120.0",
+    "typescript": "^5.4.0"
+  }
+}
