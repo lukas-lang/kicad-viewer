@@ -2,8 +2,9 @@
   "name": "kicad-viewer",
   "displayName": "KiCad Viewer",
   "description": "Viewer for KiCad schematic & PCB files and for diffing schematic & PCB files",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "LukasLang",
+  "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.120.0"
   },
