@@ -64,15 +64,14 @@
 		return { bg: bg, scene: sceneExtra, left: L, right: R };
 	}
 
-	// Build a standalone SVG document that can be embedded into an img
-	function buildSceneSvg(viewBox, leftInner, rightInner, theme, mode, view, target_size) {
-		var viewbox = parseViewBox(viewBox);
-
-		target_size = Math.max(1500, Math.min(16384, Math.round(target_size || 3000)));
-		var aspect = viewbox.w / viewbox.h;
-		var pxW = aspect >= 1 ? target_size : Math.round(target_size * aspect);
-		var pxH = aspect >= 1 ? Math.round(target_size / aspect) : target_size;
-
+	/* Build a standalone SVG document that can be embedded into an img.
+	* `region` is the board-coordinate rectangle to render { x, y, w, h }; the
+	* SVG is rasterized at pxW x pxH pixels (caller sizes these to the region's
+	* aspect so nothing is letterboxed). Rendering only the visible-plus-margin
+	* region — rather than the whole board — keeps the raster small when zoomed
+	* or panned into a corner.
+	*/
+	function buildSceneSvg(region, leftInner, rightInner, theme, mode, view, pxW, pxH) {
 		var s = blendStyles(theme, mode, view);
 
 		var style =
@@ -92,10 +91,10 @@
 		var svg =
 			`<svg xmlns="${SVGNS}" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
 			`width="${pxW}" height="${pxH}" ` +
-			`viewBox="${viewbox.x} ${viewbox.y} ${viewbox.w} ${viewbox.h}" ` +
-			`preserveAspectRatio="xMidYMid meet">` +
+			`viewBox="${region.x} ${region.y} ${region.w} ${region.h}" ` +
+			`preserveAspectRatio="none">` +
 			`<style>${style}</style>` +
-			`<rect id="bg" x="${viewbox.x}" y="${viewbox.y}" width="${viewbox.w}" height="${viewbox.h}"/>` +
+			`<rect id="bg" x="${region.x}" y="${region.y}" width="${region.w}" height="${region.h}"/>` +
 			`<g id="scene">${left}${right}</g>` +
 			'</svg>';
 
@@ -138,7 +137,14 @@
 	function viewScale() { return gk * cssScale; }
 
 	function applyTransform() {
-		viewport.style.transform = `scale(${gk}) translate(${tx}px,${ty}px)`;
+		// The image now covers the windowed sub-region starting at curWindow.{x,y}
+		// (logical px), so its local origin is offset from the board origin by
+		// curWindow.{x,y}*cssScale. Adding that keeps the same content under the
+		// same screen pixel as the full-board mapping would.
+		var ox = curWindow ? curWindow.x * cssScale : 0;
+		var oy = curWindow ? curWindow.y * cssScale : 0;
+		viewport.style.transform =
+			`scale(${gk}) translate(${tx + ox}px,${ty + oy}px)`;
 	}
 
 	function commitFrame() {
@@ -210,6 +216,89 @@
 	var initialised = false;
 	var suspendRerender = false;
 
+	/* Spatial windowing: when zoomed/panned so only part of the board is visible,
+	* rasterize just the visible region plus a 100% margin on every side (so the
+	* rendered window is ~3x the visible extent in each axis). Panning only moves
+	* the transform until the margin is used up, then we re-window. `curWindow`
+	* is the board-coordinate rectangle currently rendered (logical px space).
+	*/
+	var curWindow = null;            // { x, y, w, h } in logical px, or null = whole board
+	const MARGIN = 1;              // 100% of the visible extent on each side
+	const REWINDOW_FRAC = 0.8;      // re-window once the pan eats 80% of a margin
+
+
+	function contentX(sx) { return sx / gk / cssScale - tx / cssScale; }
+	function contentY(sy) { return sy / gk / cssScale - ty / cssScale; }
+
+	// Compute the window to render: visible region + margin on each side, clamped to the board
+	function computeWindow() {
+		var rect = stage.getBoundingClientRect();
+		var W = rect.width || 1, H = rect.height || 1;
+		var uL = contentX(0), uR = contentX(W);
+		var vT = contentY(0), vB = contentY(H);
+		var visW = uR - uL, visH = vB - vT;
+
+		var windowable = (visW < logicalW * 0.9) || (visH < logicalH * 0.9);
+		if (!windowable)
+			return {
+				x: 0, y: 0, w: logicalW, h: logicalH,
+				clampL: true, clampT: true, clampR: true, clampB: true
+			};
+
+		var x = uL - MARGIN * visW, y = vT - MARGIN * visH;
+		var w = visW * (1 + 2 * MARGIN), h = visH * (1 + 2 * MARGIN);
+
+		var clampL = false, clampT = false, clampR = false, clampB = false;
+		if (x < 0) {
+			w += x;
+			x = 0;
+			clampL = true;
+		}
+		if (y < 0) {
+			h += y;
+			y = 0;
+			clampT = true;
+		}
+		if (x + w > logicalW) {
+			w = logicalW - x;
+			clampR = true;
+		}
+		if (y + h > logicalH) {
+			h = logicalH - y;
+			clampB = true;
+		}
+		return {
+			x: x, y: y, w: w, h: h,
+			clampL: clampL, clampT: clampT, clampR: clampR, clampB: clampB
+		};
+	}
+
+	/* Fraction (0..1) of the available margin the current view has consumed on
+	* the worst non-clamped side. 0 = centered, 1 = a visible edge has reached a
+	* window edge. Sides clamped to the board edge are ignored (no spare margin
+	* there, and you can't pan into content that doesn't exist).
+	*/
+	function windowBufferUsed() {
+		if (!curWindow) return 0;
+		var rect = stage.getBoundingClientRect();
+		var W = rect.width || 1, H = rect.height || 1;
+		var uL = contentX(0), uR = contentX(W);
+		var vT = contentY(0), vB = contentY(H);
+		var visW = uR - uL, visH = vB - vT;
+		var marginX = MARGIN * visW, marginY = MARGIN * visH;
+
+		var used = 0;
+		if (!curWindow.clampL)
+			used = Math.max(used, 1 - (uL - curWindow.x) / marginX);
+		if (!curWindow.clampR)
+			used = Math.max(used, 1 - ((curWindow.x + curWindow.w) - uR) / marginX);
+		if (!curWindow.clampT)
+			used = Math.max(used, 1 - (vT - curWindow.y) / marginY);
+		if (!curWindow.clampB)
+			used = Math.max(used, 1 - ((curWindow.y + curWindow.h) - vB) / marginY);
+		return used;
+	}
+
 	function maybeRerender() {
 		if (initialised && !suspendRerender)
 			rerender(true);
@@ -244,15 +333,28 @@
 		if (!preserveView)
 			fitToStage();
 
-		var cssW = Math.max(1, Math.round(logicalW * cssScale));
-		var cssH = Math.max(1, Math.round(logicalH * cssScale));
 
+		curWindow = computeWindow();
+
+		// Map the logical-px window into the board's own coordinate units for the SVG viewBox (logicalW maps to box.w).
+		var sx = box.w / logicalW, sy = box.h / logicalH;
+		var region = {
+			x: box.x + curWindow.x * sx,
+			y: box.y + curWindow.y * sy,
+			w: curWindow.w * sx,
+			h: curWindow.h * sy
+		};
+
+		// CSS size of the windowed image, and its raster resolution (x dpr).
+		var cssW = Math.max(1, Math.round(curWindow.w * cssScale));
+		var cssH = Math.max(1, Math.round(curWindow.h * cssScale));
 		var dpr = window.devicePixelRatio || 1;
-		var rasterLong = Math.max(cssW, cssH) * dpr;
+		var pxW = Math.max(1, Math.min(16384, Math.round(cssW * dpr)));
+		var pxH = Math.max(1, Math.min(16384, Math.round(cssH * dpr)));
 
 		var svgString = buildSceneSvg(
-			curLayer.viewBox, curLayer.left, curLayer.right,
-			curTheme, curMode, curView, rasterLong
+			region, curLayer.left, curLayer.right,
+			curTheme, curMode, curView, pxW, pxH
 		);
 
 		var img = buildImg(svgString, cssW, cssH);
@@ -452,6 +554,17 @@
 		}
 	}, { passive: false });
 
+
+	var panTimer = null;
+	function scheduleRewindow() {
+		if (panTimer)
+			clearTimeout(panTimer);
+		panTimer = setTimeout(function () {
+			panTimer = null;
+			rerender(true);
+		}, 200);
+	}
+
 	var dragging = false, lastX = 0, lastY = 0;
 	stage.addEventListener('pointerdown', function (e) {
 		dragging = true;
@@ -468,12 +581,21 @@
 		lastX = e.clientX;
 		lastY = e.clientY;
 		markDirty();
+
+
+		if (curWindow && windowBufferUsed() >= REWINDOW_FRAC) {
+			if (panTimer) { clearTimeout(panTimer); panTimer = null; }
+			rerender(true);
+		} else {
+			scheduleRewindow();
+		}
 	});
 	function endDrag() {
 		if (!dragging)
 			return;
 		dragging = false;
 		stage.classList.remove('panning');
+		scheduleRewindow();
 	}
 	stage.addEventListener('pointerup', endDrag);
 	stage.addEventListener('pointercancel', endDrag);
@@ -481,6 +603,10 @@
 		if (bakeTimer) {
 			clearTimeout(bakeTimer);
 			bakeTimer = null;
+		}
+		if (panTimer) {
+			clearTimeout(panTimer);
+			panTimer = null;
 		}
 		fitToStage();
 		rerender(true);
