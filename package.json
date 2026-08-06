@@ -2,11 +2,11 @@
   "name": "kicad-viewer",
   "displayName": "KiCad Viewer",
   "description": "Viewer for KiCad schematic & PCB files and for diffing schematic & PCB files",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "publisher": "LukasLang",
   "icon": "images/icon.png",
   "engines": {
-    "vscode": "^1.120.0"
+    "vscode": "^1.129.0"
   },
   "repository": {
     "url": "https://github.com/lukas-lang/kicad-viewer"
@@ -31,8 +31,11 @@
             "filenamePattern": "*.kicad_sch"
           }
         ],
-        "priority": "default",
-        "diffEditorPriority": "default"
+        "priority": {
+          "textEditor": "default",
+          "diffEditor": "default",
+          "mergeEditor": "never"
+        }
       },
       {
         "viewType": "kicad-viewer.pcbViewer",
@@ -42,8 +45,11 @@
             "filenamePattern": "*.kicad_pcb"
           }
         ],
-        "priority": "default",
-        "diffEditorPriority": "default"
+        "priority": {
+          "textEditor": "default",
+          "diffEditor": "default",
+          "mergeEditor": "never"
+        }
       }
     ],
     "configuration": {

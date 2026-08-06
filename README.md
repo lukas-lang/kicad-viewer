@@ -38,6 +38,9 @@ Comparing two PCB revisions:
 
 ## Release Notes
 
+### 1.0.3
+Update to support version 1.129
+
 ### 1.0.2
 Improve performance for high zoom levels
 
